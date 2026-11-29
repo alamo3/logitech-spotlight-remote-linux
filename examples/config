@@ -1,0 +1,22 @@
+# spotlightd configuration: copy to ~/.config/spotlightd/config
+# Every line is optional; the values shown are the defaults.
+
+# Keys tapped on a double-click of the main button. "none" leaves the
+# double-click to the overlay, which uses it to switch pointer mode.
+# A chord is written KEY_LEFTCTRL+KEY_L.
+double_click = none
+
+# Holding Next / Back: none | scroll | volume | key:<KEY_NAME[+KEY_NAME]>
+# scroll and volume follow the remote's up/down motion during the hold;
+# key: taps once when the hold starts (key:KEY_B blanks the screen in most
+# presentation programs). A short press is always the normal arrow key.
+hold_next = scroll
+hold_back = volume
+
+# Cursor speed while the main button is held (1.0 = as sent by the remote).
+pointer_scale = 1.0
+
+# Sensitivity: raw motion units per wheel click / per volume step.
+# A full up-down sweep of the wrist is roughly 2000 units.
+scroll_divisor = 60
+volume_divisor = 150

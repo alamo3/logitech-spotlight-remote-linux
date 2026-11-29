@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+*.exe
+build/
+docs/vendor-config/

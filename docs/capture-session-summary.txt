@@ -1,0 +1,9 @@
+Spotlight live capture, 180 s, user pressed pointer/next/back/click/double-click
+
+hidraw5 (HID++ vendor interface): 0 frames  <-- completely silent
+hidraw3 (interface 1.0, keyboard): 26 frames = 13 arrow-key press/release pairs
+hidraw4 (interface 1.1, pointer):  1077 frames = relative motion, ~100/s
+
+hidraw3 keycodes seen: 0x4F (Right = Next), 0x50 (Left = Back)
+hidraw4 report 0x02 layout: [0]=0x02 [1:2]=16 button bits [3:6]=12-bit rel X, 12-bit rel Y [6]=wheel [7]=pan
+button bits set in any of the 1077 motion frames: 0  <-- no short clicks in this capture; see captures/divert.log for native BTN_LEFT

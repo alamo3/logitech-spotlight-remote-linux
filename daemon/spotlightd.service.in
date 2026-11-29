@@ -1,0 +1,11 @@
+[Unit]
+Description=Logitech Spotlight presentation remote daemon
+After=graphical-session.target
+
+[Service]
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/spotlightd
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

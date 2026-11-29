@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Spotlight Overlay
+Comment=On-screen highlight, magnifier and laser for the Logitech Spotlight remote
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/spotlight-overlay
+NoDisplay=true
+# Lets KWin hand this program screen contents for the magnifier.
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

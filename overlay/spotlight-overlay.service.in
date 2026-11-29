@@ -1,0 +1,12 @@
+[Unit]
+Description=Logitech Spotlight on-screen overlay
+PartOf=graphical-session.target
+After=graphical-session.target spotlightd.service
+
+[Service]
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/spotlight-overlay
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

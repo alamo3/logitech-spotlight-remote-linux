@@ -1,0 +1,6 @@
+# Logitech Spotlight USB receiver: give the logged-in user access to its hidraw
+# nodes, and to uinput for event injection.
+#   sudo cp udev/70-spotlight.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload && sudo udevadm trigger
+KERNEL=="hidraw*", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c53e", TAG+="uaccess"
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
