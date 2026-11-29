@@ -47,7 +47,7 @@ endif()
 set(SPOTLIGHT_PACKAGE_CONTACT
     "spotlightd maintainers (https://github.com/alamo3/logitech-spotlight-remote-linux)"
     CACHE STRING "Maintainer field of the packages")
-set(SPOTLIGHT_PACKAGE_LICENSE "unspecified" CACHE STRING "License field of the packages")
+set(SPOTLIGHT_PACKAGE_LICENSE "MIT" CACHE STRING "License field of the packages")
 
 set(CPACK_PACKAGE_NAME "spotlightd")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")

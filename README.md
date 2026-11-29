@@ -327,3 +327,8 @@ podman run --rm -v "$PWD":/src:ro -v "$PWD/dist":/out fedora:43 \
 ```
 
 (On SELinux systems add `--security-opt label=disable`.)
+
+## License
+
+[MIT](LICENSE). The Qt libraries the overlay and settings window link against
+at run time are the distribution's own and carry their own licences.
