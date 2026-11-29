@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
-project(spotlight-overlay VERSION 0.1.0 LANGUAGES CXX)
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../VERSION" SPOTLIGHT_VERSION LIMIT_COUNT 1)
+project(spotlight-overlay VERSION ${SPOTLIGHT_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -26,6 +27,21 @@ target_compile_definitions(spotlight-overlay PRIVATE OVERLAY_VERSION="${PROJECT_
 if(LayerShellQt_FOUND)
   target_link_libraries(spotlight-overlay PRIVATE LayerShellQt::Interface)
   target_compile_definitions(spotlight-overlay PRIVATE HAVE_LAYER_SHELL)
+  # Two calls are newer than LayerShellQt 6.0; both are optional refinements.
+  include(CheckCXXSourceCompiles)
+  set(CMAKE_REQUIRED_LIBRARIES LayerShellQt::Interface Qt6::Gui)
+  check_cxx_source_compiles("#include <LayerShellQt/Window>
+    int main() { static_cast<LayerShellQt::Window *>(nullptr)->setScreen(nullptr); }"
+    LAYER_SHELL_HAS_SET_SCREEN)
+  check_cxx_source_compiles("#include <LayerShellQt/Window>
+    int main() { static_cast<LayerShellQt::Window *>(nullptr)->setActivateOnShow(false); }"
+    LAYER_SHELL_HAS_ACTIVATE_ON_SHOW)
+  unset(CMAKE_REQUIRED_LIBRARIES)
+  foreach(feature LAYER_SHELL_HAS_SET_SCREEN LAYER_SHELL_HAS_ACTIVATE_ON_SHOW)
+    if(${feature})
+      target_compile_definitions(spotlight-overlay PRIVATE ${feature})
+    endif()
+  endforeach()
 else()
   message(WARNING "LayerShellQt not found: building without Wayland support")
 endif()

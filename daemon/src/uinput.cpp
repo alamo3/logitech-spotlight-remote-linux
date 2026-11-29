@@ -57,6 +57,24 @@ std::vector<int> parse_chord(const std::string &text) {
     return out;
 }
 
+std::string chord_text(const std::vector<int> &keys) {
+    std::string out;
+    for (int wanted : keys)
+        for (const auto &[name, code] : kKeys)
+            if (code == wanted) {
+                out += (out.empty() ? "" : "+") + std::string(name);
+                break;
+            }
+    return out;
+}
+
+std::vector<std::string> key_names() {
+    std::vector<std::string> out;
+    for (const auto &[name, code] : kKeys)
+        out.emplace_back(name);
+    return out;
+}
+
 UInput::UInput() {
     fd_ = ::open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
     if (fd_ < 0)
@@ -91,7 +109,7 @@ UInput::~UInput() {
     }
 }
 
-void UInput::emit(int type, int code, int value) {
+void UInput::write_event(int type, int code, int value) {
     input_event ev{};
     ev.type = static_cast<unsigned short>(type);
     ev.code = static_cast<unsigned short>(code);
@@ -104,28 +122,28 @@ void UInput::move(int dx, int dy) {
     if (!dx && !dy)
         return;
     if (dx)
-        emit(EV_REL, REL_X, dx);
+        write_event(EV_REL, REL_X, dx);
     if (dy)
-        emit(EV_REL, REL_Y, dy);
-    emit(EV_SYN, SYN_REPORT, 0);
+        write_event(EV_REL, REL_Y, dy);
+    write_event(EV_SYN, SYN_REPORT, 0);
 }
 
 void UInput::wheel(int clicks) {
     if (!clicks)
         return;
-    emit(EV_REL, REL_WHEEL, clicks);
-    emit(EV_SYN, SYN_REPORT, 0);
+    write_event(EV_REL, REL_WHEEL, clicks);
+    write_event(EV_SYN, SYN_REPORT, 0);
 }
 
 void UInput::tap(const std::vector<int> &keys) {
     if (keys.empty())
         return;
     for (int key : keys)
-        emit(EV_KEY, key, 1);
-    emit(EV_SYN, SYN_REPORT, 0);
+        write_event(EV_KEY, key, 1);
+    write_event(EV_SYN, SYN_REPORT, 0);
     for (auto it = keys.rbegin(); it != keys.rend(); ++it)
-        emit(EV_KEY, *it, 0);
-    emit(EV_SYN, SYN_REPORT, 0);
+        write_event(EV_KEY, *it, 0);
+    write_event(EV_SYN, SYN_REPORT, 0);
 }
 
 }  // namespace spotlight

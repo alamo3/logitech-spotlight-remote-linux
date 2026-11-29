@@ -1,0 +1,8 @@
+#!/bin/sh
+# Make the new udev rule apply to a receiver that is already plugged in.
+# Never fail the installation over this (containers, chroots, no udev).
+if command -v udevadm >/dev/null 2>&1; then
+    udevadm control --reload >/dev/null 2>&1 || true
+    udevadm trigger --subsystem-match=hidraw --subsystem-match=misc >/dev/null 2>&1 || true
+fi
+exit 0

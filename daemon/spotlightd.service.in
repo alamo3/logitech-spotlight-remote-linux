@@ -1,11 +1,14 @@
+# Started by udev when the receiver is plugged in (see 70-spotlight.rules);
+# no "systemctl enable" is needed. It stops itself when the receiver is removed.
 [Unit]
 Description=Logitech Spotlight presentation remote daemon
-After=graphical-session.target
+Wants=spotlight-overlay.service
 
 [Service]
-ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/spotlightd
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/spotlightd --exit-on-unplug
 Restart=on-failure
 RestartSec=2
 
 [Install]
+# Optional: "systemctl --user enable spotlightd" also starts it at login.
 WantedBy=default.target

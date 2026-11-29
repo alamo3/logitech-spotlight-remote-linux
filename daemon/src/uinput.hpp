@@ -18,6 +18,10 @@ struct Sink {
 std::optional<int> key_code(const std::string &name);
 // "KEY_LEFTCTRL+KEY_L" -> codes; empty when any part is unknown.
 std::vector<int> parse_chord(const std::string &text);
+// The reverse of parse_chord (unknown codes are skipped).
+std::string chord_text(const std::vector<int> &keys);
+// Every key name the daemon can inject, in table order.
+std::vector<std::string> key_names();
 
 // Virtual pointer + keyboard created through /dev/uinput.
 class UInput : public Sink {
@@ -32,7 +36,7 @@ public:
     void tap(const std::vector<int> &keys) override;
 
 private:
-    void emit(int type, int code, int value);
+    void write_event(int type, int code, int value);
     int fd_ = -1;
 };
 

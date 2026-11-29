@@ -5,13 +5,15 @@ feature parity with Logitech's Windows "Presentation" application. Written
 from scratch from a reverse-engineered protocol; no Logitech software is
 needed.
 
-Two programs:
+Three programs:
 
 - **`spotlightd`** — a small daemon that talks to the remote over HID++,
   turns its hold and double-click events into input, and publishes them on a
   local socket. C++20, no dependencies beyond the kernel headers.
 - **`spotlight-overlay`** — draws the on-screen pointer (highlight, magnifier,
   laser) while the main button is held. Qt 6.
+- **`spotlight-settings`** — a settings window for both, listed in the
+  application launcher as "Spotlight Remote". Qt 6.
 
 Not affiliated with or endorsed by Logitech. "Logitech" and "Spotlight" are
 trademarks of their owner.
@@ -28,7 +30,7 @@ trademarks of their owner.
 | Battery level | Yes (`spotlightd ctl status`) |
 | Presentation timer with vibration alerts | Not yet |
 | Setting pointer speed on the device | Not yet |
-| Settings GUI | Not yet (plain config files) |
+| Settings window | Yes (`spotlight-settings`, "Spotlight Remote" in the app launcher) |
 | Bluetooth connection | Not yet (USB receiver `046d:c53e` only) |
 
 ### Desktop support for the overlay
@@ -50,7 +52,28 @@ KWin offers; elsewhere the lens magnifies a frame taken when the hold started.
 
 ## Install
 
-### 1. Dependencies
+### From a package
+
+Releases carry a `.deb` and an `.rpm`. They are dynamically linked: the
+package manager installs the distribution's own Qt alongside.
+
+```
+sudo apt install ./spotlightd_*.deb      # Debian 13 or newer, Ubuntu 25.04 or newer
+sudo dnf install ./spotlightd-*.rpm      # Fedora 43 or newer
+```
+
+The package installs the programs, the udev rule, the systemd user units and a
+"Spotlight Remote" entry in the application launcher.
+There is nothing to enable: plug in the receiver and the daemon and overlay
+start in your session; unplug it and they stop. See
+[Starting and stopping](#starting-and-stopping).
+
+Each package is built on the oldest release listed and runs on newer ones;
+older releases lack the Qt 6 build of LayerShellQt and need a source build.
+
+### From source
+
+#### 1. Dependencies
 
 Fedora:
 
@@ -59,12 +82,12 @@ sudo dnf install gcc-c++ cmake qt6-qtbase-devel layer-shell-qt-devel
 ```
 
 Other distributions need the equivalents: a C++20 compiler, CMake 3.20 or
-newer, Qt 6 (Gui, Network, DBus) and LayerShellQt. On Debian/Ubuntu these
+newer, Qt 6 (Gui, Widgets, Network, DBus) and LayerShellQt. On Debian/Ubuntu these
 should be `g++ cmake qt6-base-dev liblayershellqtinterface-dev`; on Arch,
 `gcc cmake qt6-base layer-shell-qt` (neither was tried). Without Qt only the
 daemon is built; without LayerShellQt the overlay is X11-only.
 
-### 2. Build and install
+#### 2. Build and install
 
 ```
 cmake -S . -B build -DCMAKE_INSTALL_PREFIX=$HOME/.local
@@ -77,7 +100,7 @@ Choose the prefix at configure time: the service files are generated with the
 full path of the binaries. `$HOME/.local` needs no root; make sure
 `~/.local/bin` is on your `PATH` if you want to run the programs by name.
 
-### 3. Device permissions
+#### 3. Device permissions
 
 The daemon needs access to the receiver's hidraw node and to `/dev/uinput`.
 Install the udev rule, then unplug and replug the receiver:
@@ -88,7 +111,7 @@ sudo udevadm control --reload
 sudo udevadm trigger
 ```
 
-### 4. Start it
+#### 4. Start it
 
 Try it in two terminals first:
 
@@ -98,20 +121,40 @@ spotlight-overlay
 ```
 
 Press a button on the remote to wake it; the daemon prints
-`remote online: SPOTLIGHT, battery NN%`. To start both at login:
+`remote online: SPOTLIGHT, battery NN%`. Stop both again, then let systemd
+take over:
 
 ```
 systemctl --user daemon-reload
-systemctl --user enable --now spotlightd.service spotlight-overlay.service
 ```
 
-### Uninstall
+and replug the receiver. From then on it starts by itself; see
+[Starting and stopping](#starting-and-stopping).
+
+#### Uninstall
 
 ```
-systemctl --user disable --now spotlightd.service spotlight-overlay.service
+systemctl --user stop spotlightd.service
 xargs rm -f < build/install_manifest.txt
 sudo rm /etc/udev/rules.d/70-spotlight.rules
 ```
+
+## Starting and stopping
+
+The udev rule asks the systemd instance of the logged-in user to start
+`spotlightd.service` when the receiver appears. That unit pulls in
+`spotlight-overlay.service`, and the daemon exits when the receiver is removed,
+which stops the overlay too. Nothing runs while the receiver is unplugged, and
+no `systemctl enable` is needed.
+
+```
+systemctl --user status spotlightd spotlight-overlay    # what is running
+systemctl --user stop spotlightd                         # stop both until the next plug-in
+systemctl --user mask spotlightd                         # never start automatically
+```
+
+If the receiver is already plugged in when you log in, the daemon starts with
+your session and the overlay follows once the desktop is up.
 
 ## Using the remote
 
@@ -128,10 +171,29 @@ remote; add `--mode highlight|magnify|laser` to pick the mode.
 
 ## Configuration
 
+### Settings window
+
+Open **Spotlight Remote** from the application launcher, or run
+`spotlight-settings`.
+
+- **Pointer** — which modes double-click cycles through, the starting mode,
+  circle size, highlight darkness, magnifier zoom, laser colour and size.
+  *Apply and Preview* shows the result at the mouse pointer for three seconds.
+- **Buttons** — what double-click and holding Next or Back do, and the pointer,
+  scroll and volume speeds.
+- **Device** — receiver, remote and battery status, and a vibration test.
+
+*Apply* writes the two files described below and the running daemon and
+overlay pick the changes up immediately. Comments in hand-edited files are not
+kept when the window saves them.
+
+### Files
+
 Both files are optional. Annotated examples with every key and its default are
 in [`examples/`](examples).
 
-**`~/.config/spotlightd/config`** — the daemon. Restart it after editing.
+**`~/.config/spotlightd/config`** — the daemon. After editing by hand, run
+`spotlightd ctl reload`.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -145,7 +207,8 @@ in [`examples/`](examples).
 Key names are Linux input names (`KEY_B`, `KEY_F5`, `KEY_PAGEDOWN`, ...);
 chords are joined with `+`, as in `KEY_LEFTCTRL+KEY_L`.
 
-**`~/.config/spotlightd/overlay.conf`** — the overlay. Restart it after editing.
+**`~/.config/spotlightd/overlay.conf`** — the overlay, which reloads the file
+by itself when it changes.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -162,6 +225,7 @@ chords are joined with `+`, as in `KEY_LEFTCTRL+KEY_L`.
 
 ```
 spotlightd ctl status                       # receiver, remote, battery
+spotlightd ctl reload                       # re-read the configuration file
 spotlightd ctl vibrate [length] [intensity] # length 0-10, intensity 25-255
 spotlightd ctl monitor                      # stream events as JSON lines
 ```
@@ -178,8 +242,12 @@ listens to: send `subscribe` and read one JSON object per line
 - **`fatal: open /dev/uinput`** — same rule; it also covers uinput.
 - **Nothing happens when holding the button** — the remote sleeps when idle;
   press a button and check `spotlightd ctl status` shows `"online":true`.
-- **The cursor moves but no overlay appears** — the overlay is not running, or
-  it started before the daemon and is still waiting (it retries every 2 s).
+- **Nothing starts when the receiver is plugged in** — check that the udev rule
+  is the current one (it must contain `SYSTEMD_USER_WANTS`) and that
+  `systemctl --user cat spotlightd` finds the unit; after a source install run
+  `systemctl --user daemon-reload`.
+- **The cursor moves but no overlay appears** — the overlay is not running;
+  see `systemctl --user status spotlight-overlay`.
 - **`spotlightd is already running`** — one daemon per session. Also stop it
   before using the tools in `lab/`, which talk to the remote directly.
 - **Logs** — when started by systemd: `journalctl --user -u spotlightd -u spotlight-overlay`.
@@ -223,10 +291,12 @@ The full protocol notes, with the captures they are based on, are in
 |---|---|
 | `daemon/` | `spotlightd` and its replay test |
 | `overlay/` | `spotlight-overlay` |
+| `settings/` | `spotlight-settings`, the settings window |
 | `udev/` | Device permission rule |
 | `examples/` | Annotated configuration files |
 | `docs/` | Protocol notes and the raw captures the tests replay |
 | `lab/` | Python tools used for the reverse engineering; see [`lab/README.md`](lab/README.md) |
+| `packaging/`, `.github/` | Package scripts and the workflow that builds the `.deb` and `.rpm` |
 
 ## Development
 
@@ -238,3 +308,22 @@ python3 -m unittest discover -s lab/tests
 The daemon's test replays captures recorded from a real remote
 (`docs/captures/`) through the decoder and the input mapper, so protocol
 changes can be checked without the hardware.
+
+### Packages and releases
+
+The **Packages** workflow builds, tests and install-checks both packages in
+Debian and Fedora containers. Run it from the Actions tab to get the packages
+as run artifacts. To publish a release, set the version in `VERSION`, commit,
+and push a matching tag (`v0.1.0` for `0.1.0`).
+
+The same script runs locally with podman or docker:
+
+```
+mkdir -p dist
+podman run --rm -v "$PWD":/src:ro -v "$PWD/dist":/out debian:13 \
+    sh /src/packaging/build-in-container.sh deb
+podman run --rm -v "$PWD":/src:ro -v "$PWD/dist":/out fedora:43 \
+    sh /src/packaging/build-in-container.sh rpm
+```
+
+(On SELinux systems add `--security-opt label=disable`.)

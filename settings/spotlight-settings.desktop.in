@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Spotlight Remote
+GenericName=Presentation Remote Settings
+Comment=Configure the Logitech Spotlight presentation remote
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/spotlight-settings
+Icon=preferences-desktop-peripherals
+Categories=Settings;HardwareSettings;
+Keywords=logitech;spotlight;presenter;remote;pointer;

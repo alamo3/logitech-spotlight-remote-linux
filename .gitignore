@@ -3,3 +3,4 @@ __pycache__/
 *.exe
 build/
 docs/vendor-config/
+dist/

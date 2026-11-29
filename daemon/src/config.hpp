@@ -30,6 +30,9 @@ struct Config {
     // "key = value" lines, '#' comments. Returns one message per problem; a
     // missing file is not a problem.
     std::vector<std::string> load(const std::string &path);
+    // Writes every key (comments in an existing file are not kept). Creates
+    // the directory. Returns an error message, empty on success.
+    std::string save(const std::string &path) const;
 };
 
 }  // namespace spotlight

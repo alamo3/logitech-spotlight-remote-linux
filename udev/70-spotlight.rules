@@ -1,6 +1,15 @@
-# Logitech Spotlight USB receiver: give the logged-in user access to its hidraw
-# nodes, and to uinput for event injection.
+# Logitech Spotlight USB receiver (046d:c53e).
+#
+# Manual install (packages do this themselves):
 #   sudo cp udev/70-spotlight.rules /etc/udev/rules.d/
 #   sudo udevadm control --reload && sudo udevadm trigger
-KERNEL=="hidraw*", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c53e", TAG+="uaccess"
+
+# Give the logged-in user access to the receiver's hidraw nodes ...
+KERNEL=="hidraw*", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c53e", TAG+="uaccess", ENV{SPOTLIGHT_RECEIVER}="1"
+# ... and to uinput, which the daemon injects input through.
 KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
+
+# Start the daemon in the user's session when the receiver is plugged in.
+# Interface 2 is the HID++ channel, so this fires once per receiver. The daemon
+# exits again when the receiver is removed (spotlightd --exit-on-unplug).
+ENV{SPOTLIGHT_RECEIVER}=="1", ATTRS{bInterfaceNumber}=="02", TAG+="systemd", ENV{SYSTEMD_USER_WANTS}+="spotlightd.service"

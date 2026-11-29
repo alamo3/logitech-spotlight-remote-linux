@@ -190,6 +190,32 @@ int main() {
         CHECK(blank.taps.size() == 1 && blank.wheel_clicks == 0 && blank.x == 0);
     }
 
+    // save() writes what load() reads back, for every kind of value.
+    {
+        const char *saved = "replay_test_saved.conf";
+        Config out;
+        out.double_click = {KEY_LEFTCTRL, KEY_L};
+        out.hold_next = HoldAction::Key;
+        out.hold_next_keys = {KEY_B};
+        out.hold_back = HoldAction::None;
+        out.pointer_scale = 1.25;
+        out.scroll_divisor = 45;
+        out.volume_divisor = 200;
+        CHECK(out.save(saved).empty());
+        Config in;
+        CHECK(in.load(saved).empty());
+        std::remove(saved);
+        CHECK(in.double_click == out.double_click && in.hold_next == HoldAction::Key &&
+              in.hold_next_keys == out.hold_next_keys && in.hold_back == HoldAction::None &&
+              in.pointer_scale == 1.25 && in.scroll_divisor == 45 && in.volume_divisor == 200);
+        Config defaults, defaults_back;
+        CHECK(defaults.save(saved).empty() && defaults_back.load(saved).empty());
+        std::remove(saved);
+        CHECK(defaults_back.double_click.empty() && defaults_back.hold_next == HoldAction::Scroll &&
+              defaults_back.hold_back == HoldAction::Volume);
+        CHECK(chord_text(parse_chord("KEY_LEFTSHIFT+KEY_F5")) == "KEY_LEFTSHIFT+KEY_F5");
+    }
+
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;
 }

@@ -1,6 +1,9 @@
 #include "settings.h"
 
+#include <QDir>
 #include <QFileInfo>
+#include <QSaveFile>
+#include <QTextStream>
 #include <QSettings>
 #include <QStandardPaths>
 
@@ -23,7 +26,9 @@ bool Settings::parseMode(const QString &name, Mode *out) {
 
 bool Settings::setMode(const QString &name) { return parseMode(name.trimmed(), &mode); }
 
-QString Settings::modeName() const {
+QString Settings::modeName() const { return nameOf(mode); }
+
+QString Settings::nameOf(Mode mode) {
     switch (mode) {
     case Mode::Highlight: return QStringLiteral("highlight");
     case Mode::Magnify: return QStringLiteral("magnify");
@@ -96,4 +101,29 @@ QStringList Settings::load(const QString &path) {
         if (v >= 2 && v <= 400) laserSize = v; else bad("laser_size", "2..400");
     }
     return problems;
+}
+
+QString Settings::save(const QString &path) const {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QStringList enabled;
+    for (Mode m : modes)
+        enabled << nameOf(m);
+    QSaveFile file(path);   // replaces the file in one step
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+        return QStringLiteral("cannot write %1").arg(path);
+    QTextStream out(&file);
+    out << "; spotlight-overlay settings. See examples/overlay.conf in the source tree\n"
+           "; for what each key means. Written by spotlight-settings.\n"
+        << "mode = " << modeName() << "\n"
+        << "modes = " << enabled.join(QStringLiteral(", ")) << "\n"
+        << "radius = " << radius << "\n"
+        << "dim = " << dim << "\n"
+        << "zoom = " << zoom << "\n"
+        << "live_magnify = " << (liveMagnify ? "true" : "false") << "\n"
+        << "laser_color = " << laserColor.name() << "\n"
+        << "laser_size = " << laserSize << "\n";
+    out.flush();
+    if (!file.commit())
+        return QStringLiteral("cannot write %1").arg(path);
+    return QString();
 }

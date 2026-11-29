@@ -1,12 +1,13 @@
+# Runs for as long as spotlightd does: started with it, stopped with it.
 [Unit]
 Description=Logitech Spotlight on-screen overlay
+BindsTo=spotlightd.service
+After=spotlightd.service graphical-session.target
 PartOf=graphical-session.target
-After=graphical-session.target spotlightd.service
 
 [Service]
 ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/spotlight-overlay
+# Exits with 75 when the graphical session is not up yet (receiver already
+# plugged in at login); keep retrying until it is.
 Restart=on-failure
-RestartSec=2
-
-[Install]
-WantedBy=graphical-session.target
+RestartSec=3

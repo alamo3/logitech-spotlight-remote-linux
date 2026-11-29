@@ -35,9 +35,13 @@ OverlayWindow::OverlayWindow(QScreen *screen, const Settings &settings, bool way
                            LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight});
         layer->setExclusiveZone(-1);   // cover panels too
         layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
+#ifdef LAYER_SHELL_HAS_ACTIVATE_ON_SHOW
         layer->setActivateOnShow(false);
+#endif
         layer->setScope(QStringLiteral("spotlight-overlay"));
-        layer->setScreen(screen);
+#ifdef LAYER_SHELL_HAS_SET_SCREEN
+        layer->setScreen(screen);   // older versions follow QWindow::screen(), set above
+#endif
     }
 #endif
 }

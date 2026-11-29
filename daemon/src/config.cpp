@@ -1,7 +1,9 @@
 #include "config.hpp"
 
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
+#include <sstream>
 
 #include "uinput.hpp"
 
@@ -81,6 +83,47 @@ std::vector<std::string> Config::load(const std::string &path) {
         else bad("unknown key '" + key + "'");
     }
     return problems;
+}
+
+std::string Config::save(const std::string &path) const {
+    auto hold = [](HoldAction action, const std::vector<int> &keys) -> std::string {
+        switch (action) {
+        case HoldAction::Scroll: return "scroll";
+        case HoldAction::Volume: return "volume";
+        case HoldAction::Key: return "key:" + chord_text(keys);
+        case HoldAction::None: break;
+        }
+        return "none";
+    };
+    std::ostringstream text;
+    text << "# spotlightd configuration. See examples/config in the source tree for\n"
+            "# what each key means. Written by spotlight-settings.\n"
+         << "double_click = " << (double_click.empty() ? "none" : chord_text(double_click)) << "\n"
+         << "hold_next = " << hold(hold_next, hold_next_keys) << "\n"
+         << "hold_back = " << hold(hold_back, hold_back_keys) << "\n"
+         << "pointer_scale = " << pointer_scale << "\n"
+         << "scroll_divisor = " << scroll_divisor << "\n"
+         << "volume_divisor = " << volume_divisor << "\n";
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path target(path);
+    if (target.has_parent_path())
+        fs::create_directories(target.parent_path(), ec);
+    // write beside the target, then rename: readers never see half a file
+    const fs::path temp = target.string() + ".tmp";
+    {
+        std::ofstream out(temp, std::ios::trunc);
+        out << text.str();
+        if (!out.flush())
+            return "cannot write " + temp.string();
+    }
+    fs::rename(temp, target, ec);
+    if (ec) {
+        fs::remove(temp, ec);
+        return "cannot replace " + path;
+    }
+    return "";
 }
 
 }  // namespace spotlight

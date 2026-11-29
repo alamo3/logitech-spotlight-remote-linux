@@ -22,6 +22,10 @@ struct Settings {
     // (INI: mode, modes, radius, dim, zoom, live_magnify, laser_color, laser_size)
     static QString defaultPath();
     QStringList load(const QString &path);   // returns problems found
+    // Writes every key (comments in an existing file are not kept). Returns an
+    // error message, empty on success.
+    QString save(const QString &path) const;
+    static QString nameOf(Mode mode);
     bool setMode(const QString &name);
     void cycleMode();                 // next entry of `modes`
     QString modeName() const;

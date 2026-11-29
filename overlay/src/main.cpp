@@ -1,7 +1,12 @@
 // spotlight-overlay: draws the highlight / laser pointer while the Spotlight
 // remote's main button is held. Driven by spotlightd's control socket.
 
+#include <cstdio>
+
 #include <QCommandLineParser>
+#include <QDir>
+#include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QGuiApplication>
 #include <QTimer>
 
@@ -11,6 +16,14 @@
 #include "settings.h"
 
 int main(int argc, char **argv) {
+    // Started by systemd before the graphical session exported its display:
+    // leave quietly (EX_TEMPFAIL) so the unit retries, instead of letting Qt
+    // abort for want of a display.
+    if (qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") && qEnvironmentVariableIsEmpty("DISPLAY") &&
+        qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
+        fputs("spotlight-overlay: no display yet (WAYLAND_DISPLAY / DISPLAY unset)\n", stderr);
+        return 75;
+    }
     QGuiApplication app(argc, argv);
     QGuiApplication::setApplicationName(QStringLiteral("spotlight-overlay"));
     QGuiApplication::setApplicationVersion(QStringLiteral(OVERLAY_VERSION));
@@ -32,8 +45,9 @@ int main(int argc, char **argv) {
     parser.addOptions({configOption, modeOption, previewOption});
     parser.process(app);
 
+    const QString configPath = parser.value(configOption);
     Settings settings;
-    for (const QString &problem : settings.load(parser.value(configOption)))
+    for (const QString &problem : settings.load(configPath))
         qWarning("%s", qPrintable(problem));
     if (parser.isSet(modeOption) && !settings.setMode(parser.value(modeOption))) {
         qCritical("--mode: expected highlight, magnify or laser");
@@ -63,6 +77,27 @@ int main(int argc, char **argv) {
     if (settings.modes.contains(Settings::Mode::Magnify))
         qInfo("magnify: %s", grabber.live() ? "live lens" : "still frame");
     Controller controller(settings, wayland, grabber);
+
+    // Pick up edits to the settings file (spotlight-settings, or by hand)
+    // without a restart. The directory is watched because editors and
+    // spotlight-settings replace the file rather than rewrite it.
+    QFileSystemWatcher watcher;
+    QDir().mkpath(QFileInfo(configPath).absolutePath());
+    watcher.addPath(QFileInfo(configPath).absolutePath());
+    QTimer reload;
+    reload.setSingleShot(true);
+    reload.setInterval(150);   // several events arrive per save
+    QObject::connect(&watcher, &QFileSystemWatcher::directoryChanged, &reload,
+                     qOverload<>(&QTimer::start));
+    QObject::connect(&reload, &QTimer::timeout, &app, [&] {
+        Settings fresh;
+        for (const QString &problem : fresh.load(configPath))
+            qWarning("%s", qPrintable(problem));
+        if (!grabber.available())
+            fresh.disable(Settings::Mode::Magnify);
+        settings = fresh;   // the file's `mode` becomes the active one again
+        qInfo("settings reloaded (mode: %s)", qPrintable(settings.modeName()));
+    });
 
     if (parser.isSet(previewOption)) {
         controller.begin();

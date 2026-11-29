@@ -22,7 +22,11 @@
 namespace {
 
 const QString kKWin = QStringLiteral("org.kde.KWin");
-const QString kScriptName = QStringLiteral("spotlight-overlay-exclude");
+// One script per process, so a second instance (a settings preview next to the
+// running service) cannot unload the first one's.
+QString scriptName() {
+    return QStringLiteral("spotlight-overlay-exclude-%1").arg(QCoreApplication::applicationPid());
+}
 
 // KWin script: keep every window of ours out of screen captures. The windows
 // are re-created each time the overlay is shown, hence windowAdded.
@@ -119,7 +123,7 @@ ScreenGrabber::~ScreenGrabber() {
         QDBusMessage unload = QDBusMessage::createMethodCall(
             kKWin, QStringLiteral("/Scripting"), QStringLiteral("org.kde.kwin.Scripting"),
             QStringLiteral("unloadScript"));
-        unload << kScriptName;
+        unload << scriptName();
         QDBusConnection::sessionBus().call(unload, QDBus::Block, 1000);
         QFile::remove(scriptPath_);
     }
@@ -131,7 +135,7 @@ bool ScreenGrabber::installExclusion() {
     const QString dir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (dir.isEmpty())
         return false;
-    const QString path = dir + QStringLiteral("/spotlight-overlay-exclude.js");
+    const QString path = dir + QLatin1Char('/') + scriptName() + QStringLiteral(".js");
     QFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
         file.write(kExclusionScript) < 0)
@@ -143,13 +147,8 @@ bool ScreenGrabber::installExclusion() {
         return QDBusMessage::createMethodCall(kKWin, QStringLiteral("/Scripting"),
                                               QStringLiteral("org.kde.kwin.Scripting"), method);
     };
-    // a copy left behind by an earlier run that did not exit cleanly
-    QDBusMessage stale = scripting(QStringLiteral("unloadScript"));
-    stale << kScriptName;
-    session.call(stale, QDBus::Block, 1000);
-
     QDBusMessage load = scripting(QStringLiteral("loadScript"));
-    load << path << kScriptName;
+    load << path << scriptName();
     const QDBusReply<int> id = session.call(load, QDBus::Block, 2000);
     if (!id.isValid() || id.value() < 0) {
         QFile::remove(path);

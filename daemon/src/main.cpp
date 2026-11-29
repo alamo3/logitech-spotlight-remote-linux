@@ -71,18 +71,16 @@ std::string control_name(uint16_t c) {
 
 constexpr int kTickSeconds = 2;        // offline: ping interval
 constexpr int kVerifyEveryTicks = 5;   // online: check diversion every 10 s
+constexpr int kNoReceiverTicks = 5;    // --exit-on-unplug: give up after 10 s without one
 
 class Daemon {
 public:
-    explicit Daemon(Config config)
-        : config_(std::move(config)), epoll_(make_epoll()),
+    Daemon(Config config, std::string config_path, bool exit_on_unplug)
+        : config_(std::move(config)), config_path_(std::move(config_path)),
+          exit_on_unplug_(exit_on_unplug), epoll_(make_epoll()),
           ipc_(epoll_, [this](const std::string &c) { return command(c); }),
           mapper_(config_, uinput_) {
-        wanted_ = {{cid::kDoubleClick, kDivert}, {cid::kPointer, kDivert | kRawXY}};
-        if (config_.hold_next != HoldAction::None)
-            wanted_.push_back({cid::kNext, kDivert | kRawXY});
-        if (config_.hold_back != HoldAction::None)
-            wanted_.push_back({cid::kBack, kDivert | kRawXY});
+        build_wanted();
 
         sigset_t mask;
         sigemptyset(&mask);
@@ -108,7 +106,7 @@ public:
 
     int run() {
         log("spotlightd " SPOTLIGHTD_VERSION ": control socket " + Ipc::socket_path());
-        for (bool running = true; running;) {
+        while (running_) {
             epoll_event events[16];
             int n = ::epoll_wait(epoll_, events, 16, -1);
             if (n < 0 && errno != EINTR)
@@ -116,7 +114,7 @@ public:
             for (int i = 0; i < n; ++i) {
                 int fd = events[i].data.fd;
                 if (fd == signal_fd_) {
-                    running = false;
+                    running_ = false;
                 } else if (fd == timer_fd_) {
                     uint64_t expirations;
                     (void)!::read(timer_fd_, &expirations, sizeof expirations);
@@ -141,6 +139,41 @@ private:
         if (fd < 0)
             throw std::system_error(errno, std::generic_category(), "epoll_create1");
         return fd;
+    }
+
+    // Which controls to divert follows from the configuration.
+    void build_wanted() {
+        wanted_ = {{cid::kDoubleClick, kDivert}, {cid::kPointer, kDivert | kRawXY}};
+        if (config_.hold_next != HoldAction::None)
+            wanted_.push_back({cid::kNext, kDivert | kRawXY});
+        if (config_.hold_back != HoldAction::None)
+            wanted_.push_back({cid::kBack, kDivert | kRawXY});
+    }
+
+    // Re-read the configuration file and bring the remote in line with it.
+    size_t reload() {
+        Config fresh;
+        const auto problems = fresh.load(config_path_);
+        for (const auto &problem : problems)
+            log("config: " + problem);
+        const auto before = wanted_;
+        config_ = fresh;          // the mapper keeps a reference to config_
+        build_wanted();
+        mapper_.reset();
+        if (online_)
+            guarded([&] {
+                for (auto [control, settings] : before) {
+                    (void)settings;
+                    bool still = false;
+                    for (auto [kept, s] : wanted_)
+                        still |= kept == control && (void(s), true);
+                    if (!still)
+                        device_->set_reporting(control, 0);
+                }
+                apply_diverts();
+            });
+        log("configuration reloaded");
+        return problems.size();
     }
 
     void watch(int fd) {
@@ -213,6 +246,10 @@ private:
         device_.reset();
         transport_.reset();
         log("receiver closed: " + why);
+        if (exit_on_unplug_) {
+            log("receiver removed; exiting (--exit-on-unplug)");
+            running_ = false;
+        }
     }
 
     // -- remote lifecycle ---------------------------------------------
@@ -220,8 +257,14 @@ private:
     void tick() {
         if (!transport_)
             open_transport();
-        if (!transport_)
+        if (!transport_) {
+            if (exit_on_unplug_ && ++ticks_without_receiver_ >= kNoReceiverTicks) {
+                log("no receiver found; exiting (--exit-on-unplug)");
+                running_ = false;
+            }
             return;
+        }
+        ticks_without_receiver_ = 0;
         guarded([&] {
             if (!online_) {
                 if (device_->ping())
@@ -349,6 +392,8 @@ private:
         in >> verb;
         if (verb == "status")
             return "{\"ok\":true," + status_fields() + "}";
+        if (verb == "reload")
+            return "{\"ok\":true,\"problems\":" + std::to_string(reload()) + "}";
         if (verb == "vibrate") {
             int length = 3, intensity = 128;
             in >> length >> intensity;
@@ -370,6 +415,10 @@ private:
     }
 
     Config config_;
+    std::string config_path_;
+    bool exit_on_unplug_;
+    bool running_ = true;
+    int ticks_without_receiver_ = 0;
     int epoll_;
     int signal_fd_ = -1, timer_fd_ = -1, inotify_fd_ = -1;
     Ipc ipc_;
@@ -393,7 +442,7 @@ int ctl(int argc, char **argv) {
         command += (i ? " " : "") + std::string(argv[i]);
     const bool monitor = command == "monitor";
     if (command.empty()) {
-        std::fprintf(stderr, "usage: spotlightd ctl status | vibrate [length] [intensity] | monitor\n");
+        std::fprintf(stderr, "usage: spotlightd ctl status | reload | vibrate [length] [intensity] | monitor\n");
         return 2;
     }
     std::string path = Ipc::socket_path();
@@ -423,12 +472,15 @@ int ctl(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     std::string config_path = Config::default_path();
+    bool exit_on_unplug = false;
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
         if (arg == "ctl")
             return ctl(argc - i - 1, argv + i + 1);
         if (arg == "--verbose" || arg == "-v") {
             g_verbose = true;
+        } else if (arg == "--exit-on-unplug") {
+            exit_on_unplug = true;
         } else if (arg == "--config" && i + 1 < argc) {
             config_path = argv[++i];
         } else if (arg == "--version") {
@@ -436,8 +488,8 @@ int main(int argc, char **argv) {
             return 0;
         } else {
             std::fprintf(stderr,
-                         "usage: spotlightd [--config PATH] [--verbose]\n"
-                         "       spotlightd ctl status | vibrate [length] [intensity] | monitor\n");
+                         "usage: spotlightd [--config PATH] [--verbose] [--exit-on-unplug]\n"
+                         "       spotlightd ctl status | reload | vibrate [length] [intensity] | monitor\n");
             return arg == "--help" || arg == "-h" ? 0 : 2;
         }
     }
@@ -447,7 +499,7 @@ int main(int argc, char **argv) {
         log("config: " + problem);
 
     try {
-        return Daemon(std::move(config)).run();
+        return Daemon(std::move(config), config_path, exit_on_unplug).run();
     } catch (const std::system_error &e) {
         log(std::string("fatal: ") + e.what() +
             (e.code().value() == EACCES ? " (install udev/70-spotlight.rules)" : ""));
